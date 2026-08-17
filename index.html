@@ -124,7 +124,7 @@
     <div class="mic-row">
       <button id="micBtn" class="mic-btn">🎤</button>
     </div>
-    <div class="mic-hint" id="micHint">לחצי כדי להתחיל להקליט</div>
+    <div class="mic-hint" id="micHint">לחץ כדי להתחיל להקליט</div>
 
     <label class="field-label" for="transcript">מה שנאמר (אפשר לערוך)</label>
     <textarea id="transcript" placeholder="הטקסט המוקלט יופיע כאן... או שאפשר פשוט להקליד."></textarea>
@@ -238,6 +238,13 @@
     return authReady;
   }
 
+  function mergeLists(a, b){
+    const byId = new Map();
+    (a||[]).forEach(it => { if (it && it.id) byId.set(it.id, it); });
+    (b||[]).forEach(it => { if (it && it.id) byId.set(it.id, it); });
+    return Array.from(byId.values()).sort((x,y) => (y.ts||0) - (x.ts||0));
+  }
+
   async function pullRemote(id){
     await ensureAuth();
     const snap = await db.collection('lists').doc(id).get();
@@ -275,10 +282,12 @@
         if (fromUrl) history.replaceState(null, '', urlWithSync(syncId));
         setStatus('', 'מסנכרן…');
         const remote = await pullRemote(syncId);
-        items = remote;
+        const merged = mergeLists(items, remote);
+        items = merged;
         saveCache(items);
-        setStatus('ok', 'מסונכרן ✓');
         render();
+        if (merged.length !== remote.length) await pushRemote(syncId, merged);
+        setStatus('ok', 'מסונכרן ✓');
       }
     } catch(e){
       setStatus('warn', 'אין חיבור לסנכרון כרגע — עובד במצב מקומי בלבד');
@@ -301,12 +310,15 @@
     if (!syncId){ initSync(); return; }
     setStatus('', 'מרענן…');
     try{
-      items = await pullRemote(syncId);
+      const remote = await pullRemote(syncId);
+      const merged = mergeLists(items, remote);
+      items = merged;
       saveCache(items);
-      setStatus('ok', 'מסונכרן ✓');
       render();
+      if (merged.length !== remote.length) await pushRemote(syncId, merged);
+      setStatus('ok', 'מסונכרן ✓');
     } catch(e){
-      setStatus('warn', 'הרענון נכשל — בדקי חיבור לאינטרנט');
+      setStatus('warn', 'הרענון נכשל — בדוק חיבור לאינטרנט');
     }
   });
 
@@ -420,14 +432,14 @@
       recognizing = true;
       micBtn.classList.add('recording');
       micBtn.textContent = '⏹';
-      micHint.textContent = 'מקליטה… לחצי לעצירה';
+      micHint.textContent = 'מקליט… לחץ לעצירה';
       try{ recognition.start(); } catch(e){}
     }
     function stopRecording(){
       recognizing = false;
       micBtn.classList.remove('recording');
       micBtn.textContent = '🎤';
-      micHint.textContent = 'לחצי כדי להתחיל להקליט';
+      micHint.textContent = 'לחץ כדי להתחיל להקליט';
       try{ recognition.stop(); } catch(e){}
       refreshSummary();
     }
