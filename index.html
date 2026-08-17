@@ -197,6 +197,8 @@
 
   let syncId = null;
   let items = [];
+  let unsubscribe = null;
+  let pendingPush = false;
 
   // ---------- local cache (works offline / as instant fallback) ----------
   function loadCache(){
@@ -258,6 +260,19 @@
     await db.collection('lists').doc(id).set({ items: list, updatedAt: Date.now() });
   }
 
+  function attachListener(id){
+    if (unsubscribe){ unsubscribe(); unsubscribe = null; }
+    unsubscribe = db.collection('lists').doc(id).onSnapshot(snap => {
+      const data = snap.exists ? snap.data() : null;
+      items = (data && Array.isArray(data.items)) ? data.items : [];
+      saveCache(items);
+      render();
+      setStatus('ok', 'מסונכרן ✓');
+    }, ()=>{
+      setStatus('warn', 'אין חיבור לסנכרון כרגע — עובד במצב מקומי בלבד');
+    });
+  }
+
   async function initSync(){
     const params = new URLSearchParams(location.search);
     const fromUrl = params.get('sync');
@@ -276,18 +291,12 @@
         localStorage.setItem(SYNC_ID_KEY, syncId);
         history.replaceState(null, '', urlWithSync(syncId));
         await pushRemote(syncId, items); // seed remote with whatever was local
-        setStatus('ok', 'מסונכרן ✓');
+        attachListener(syncId);
       } else {
         localStorage.setItem(SYNC_ID_KEY, syncId);
         if (fromUrl) history.replaceState(null, '', urlWithSync(syncId));
         setStatus('', 'מסנכרן…');
-        const remote = await pullRemote(syncId);
-        const merged = mergeLists(items, remote);
-        items = merged;
-        saveCache(items);
-        render();
-        if (merged.length !== remote.length) await pushRemote(syncId, merged);
-        setStatus('ok', 'מסונכרן ✓');
+        attachListener(syncId);
       }
     } catch(e){
       setStatus('warn', 'אין חיבור לסנכרון כרגע — עובד במצב מקומי בלבד');
@@ -300,8 +309,10 @@
     if (!syncId) return;
     try{
       await pushRemote(syncId, items);
+      pendingPush = false;
       setStatus('ok', 'מסונכרן ✓');
     } catch(e){
+      pendingPush = true;
       setStatus('warn', 'לא הצליח לסנכרן כרגע — נשמר מקומית, ננסה שוב ברענון');
     }
   }
@@ -310,12 +321,11 @@
     if (!syncId){ initSync(); return; }
     setStatus('', 'מרענן…');
     try{
-      const remote = await pullRemote(syncId);
-      const merged = mergeLists(items, remote);
-      items = merged;
-      saveCache(items);
-      render();
-      if (merged.length !== remote.length) await pushRemote(syncId, merged);
+      if (pendingPush){
+        await pushRemote(syncId, items);
+        pendingPush = false;
+      }
+      attachListener(syncId); // reattach in case the live connection dropped
       setStatus('ok', 'מסונכרן ✓');
     } catch(e){
       setStatus('warn', 'הרענון נכשל — בדוק חיבור לאינטרנט');
@@ -323,7 +333,7 @@
   });
 
   document.addEventListener('visibilitychange', ()=>{
-    if (document.visibilityState === 'visible' && syncId) refreshBtn.click();
+    if (document.visibilityState === 'visible' && syncId) attachListener(syncId);
   });
 
   copyLinkBtn.addEventListener('click', ()=>{
@@ -355,10 +365,15 @@
     joinBox.style.display = 'none';
     setStatus('', 'מתחבר…');
     try{
-      items = await pullRemote(syncId);
+      // one-time reconciliation: keep any local-only items when joining an existing list
+      const remote = await pullRemote(syncId);
+      const merged = mergeLists(items, remote);
+      items = merged;
       saveCache(items);
-      setStatus('ok', 'מחובר לרשימה המשותפת ✓');
       render();
+      if (merged.length !== remote.length) await pushRemote(syncId, merged);
+      attachListener(syncId);
+      setStatus('ok', 'מחובר לרשימה המשותפת ✓');
     } catch(e){
       setStatus('warn', 'לא הצליח להתחבר — בדקי את הקוד');
     }
