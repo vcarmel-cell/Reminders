@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="תזכורות קוליות">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#F9F9F7">
+<title>תזכורות קוליות</title>
+<style>
+  :root{
+    --bg:#FCFCFB; --wash:#F9F9F7; --ink:#2E2C27; --ink-soft:#6B6A63;
+    --ink-grey:#B4B3A8; --hairline:#E4E3DC; --clay:#C6613F; --clay-hover:#AE5133;
+    --ok:#3F7D53; --warn:#B4863B;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;}
+  body{min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:24px 16px 60px;}
+  .wrap{width:100%;max-width:520px;}
+  h1{font-size:22px;margin:6px 0 2px;text-align:center;}
+  .sub{color:var(--ink-soft);text-align:center;font-size:14px;margin:0 0 20px;}
+
+  .panel{background:var(--wash);border:1px solid var(--hairline);border-radius:16px;padding:18px;margin-bottom:18px;}
+
+  .sync-status{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px;}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ink-grey);flex:none;}
+  .dot.ok{background:var(--ok);}
+  .dot.warn{background:var(--warn);}
+  .sync-row{display:flex;gap:8px;margin-bottom:8px;}
+  .sync-row input{flex:1;border:1px solid var(--hairline);border-radius:8px;padding:9px 10px;font-size:13px;background:#fff;color:var(--ink);font-family:inherit;}
+  .sync-row button{white-space:nowrap;}
+  .small-btn{background:#fff;color:var(--ink);border:1px solid var(--hairline);border-radius:8px;padding:9px 14px;font-size:13px;cursor:pointer;}
+  .small-btn:hover{border-color:var(--clay);}
+  .sync-hint{font-size:12px;color:var(--ink-soft);line-height:1.5;margin-top:6px;}
+  .join-toggle{font-size:12px;color:var(--ink-soft);text-decoration:underline;text-underline-offset:2px;cursor:pointer;}
+  #joinBox{display:none;margin-top:10px;}
+
+  .recorder{background:var(--wash);border:1px solid var(--hairline);border-radius:16px;padding:20px;margin-bottom:22px;}
+  .mic-row{display:flex;justify-content:center;margin-bottom:14px;}
+  .mic-btn{
+    width:88px;height:88px;border-radius:50%;border:none;cursor:pointer;
+    background:var(--clay);color:#fff;font-size:34px;
+    box-shadow:0 4px 14px rgba(198,97,63,.35);
+    transition:transform .15s, background .15s;
+  }
+  .mic-btn:active{transform:scale(.94);}
+  .mic-btn.recording{background:var(--clay-hover);animation:pulse 1.4s infinite;}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(198,97,63,.45);}70%{box-shadow:0 0 0 18px rgba(198,97,63,0);}100%{box-shadow:0 0 0 0 rgba(198,97,63,0);}}
+  .mic-hint{text-align:center;color:var(--ink-soft);font-size:13px;margin-top:4px;}
+
+  textarea{
+    width:100%;border:1px solid var(--hairline);border-radius:10px;padding:12px;
+    font-family:inherit;font-size:15px;resize:vertical;background:#fff;color:var(--ink);
+    min-height:70px;
+  }
+  label.field-label{display:block;font-size:12px;color:var(--ink-soft);margin:14px 0 6px;}
+
+  .summary-row{display:flex;align-items:center;gap:10px;margin-top:6px;}
+  .summary-row input[type=range]{flex:1;}
+  .len-val{font-size:12px;color:var(--ink-soft);min-width:70px;text-align:left;}
+
+  .actions{display:flex;gap:10px;margin-top:16px;}
+  button.primary{
+    flex:1;background:var(--clay);color:#fff;border:none;border-radius:8px;
+    padding:11px 16px;font-size:14px;font-weight:500;cursor:pointer;
+  }
+  button.primary:hover{background:var(--clay-hover);}
+  button.ghost{
+    background:transparent;color:var(--ink-soft);border:1px solid var(--hairline);
+    border-radius:8px;padding:11px 16px;font-size:14px;cursor:pointer;
+  }
+  button:disabled{opacity:.5;cursor:not-allowed;}
+
+  .list-heading{font-size:15px;font-weight:600;margin:8px 0 10px;display:flex;justify-content:space-between;align-items:center;}
+  .list-heading .actions-mini{display:flex;gap:14px;}
+  .list-heading .actions-mini span{font-size:12px;font-weight:400;color:var(--ink-soft);cursor:pointer;text-decoration:underline;text-underline-offset:2px;}
+
+  .item{background:#fff;border:1px solid var(--hairline);border-radius:12px;padding:14px;margin-bottom:10px;}
+  .item .top{display:flex;justify-content:space-between;gap:8px;}
+  .item .summary{font-weight:600;font-size:15px;line-height:1.4;}
+  .item .time{font-size:11px;color:var(--ink-grey);white-space:nowrap;margin-top:2px;}
+  .item .full{margin-top:8px;font-size:13px;color:var(--ink-soft);line-height:1.5;display:none;}
+  .item .full.open{display:block;}
+  .item .row2{display:flex;gap:14px;margin-top:10px;}
+  .item .row2 span{font-size:12px;color:var(--ink-soft);cursor:pointer;text-decoration:underline;text-underline-offset:2px;}
+
+  .empty{text-align:center;color:var(--ink-grey);font-size:13px;padding:30px 0;}
+  .banner{background:#FBEDE7;border:1px solid #E9C9BA;color:var(--ink);
+    border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:18px;line-height:1.5;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎙️ תזכורות קוליות</h1>
+  <p class="sub">מקליטים, ומקבלים תזכורת מקוצרת שאפשר לערוך ולשמור — מסונכרן בין המכשירים.</p>
+
+  <div id="unsupportedBanner" class="banner" style="display:none;">
+    הדפדפן הזה לא תומך בזיהוי דיבור אוטומטי. הקישי על תיבת הטקסט למטה, ואז השתמשי בכפתור ההכתבה 🎤 שבמקלדת (בסמארטפון) כדי להכתיב במקום להקליד.
+  </div>
+
+  <div class="panel" id="syncPanel">
+    <div class="sync-status"><span class="dot" id="syncDot"></span><span id="syncText">מתחבר לסנכרון…</span></div>
+    <div class="sync-row">
+      <button class="small-btn" id="copyLinkBtn">העתקת קישור לשיתוף בין המכשירים</button>
+      <button class="small-btn" id="refreshBtn" title="רענון">⟳</button>
+    </div>
+    <div class="sync-hint">כדי לראות את אותה רשימה במכשיר השני, פותחים בו את הקישור שהעתקת כאן — פעם אחת מספיקה.</div>
+    <div><span class="join-toggle" id="joinToggle">כבר יש לי קוד/קישור ממכשיר אחר</span></div>
+    <div id="joinBox">
+      <div class="sync-row">
+        <input type="text" id="joinInput" placeholder="הדביקי כאן קוד או קישור סנכרון">
+        <button class="small-btn" id="joinBtn">חיבור</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="recorder">
+    <div class="mic-row">
+      <button id="micBtn" class="mic-btn">🎤</button>
+    </div>
+    <div class="mic-hint" id="micHint">לחצי כדי להתחיל להקליט</div>
+
+    <label class="field-label" for="transcript">מה שנאמר (אפשר לערוך)</label>
+    <textarea id="transcript" placeholder="הטקסט המוקלט יופיע כאן... או שאפשר פשוט להקליד."></textarea>
+
+    <label class="field-label" for="summary">תזכורת מקוצרת</label>
+    <textarea id="summary" placeholder="הסיכום המקוצר יופיע כאן"></textarea>
+    <div class="summary-row">
+      <span class="len-val" id="lenVal">עד 18 מילים</span>
+      <input type="range" id="lenSlider" min="6" max="40" value="18">
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="saveBtn">שמירה לרשימה</button>
+      <button class="ghost" id="clearBtn">ניקוי</button>
+    </div>
+  </div>
+
+  <div class="list-heading">
+    <span>הרשימה שלי</span>
+    <span class="actions-mini"><span id="copyAll">העתקת הכל</span></span>
+  </div>
+  <div id="list"></div>
+  <div class="empty" id="emptyMsg">עוד אין תזכורות שמורות.</div>
+</div>
+
+<script>
+(function(){
+  const LOCAL_CACHE_KEY = "voiceReminders.cache.v1";
+  const SYNC_ID_KEY = "voiceReminders.syncId.v1";
+  const KVDB_BASE = "https://kvdb.io";
+
+  const transcriptEl = document.getElementById('transcript');
+  const summaryEl = document.getElementById('summary');
+  const micBtn = document.getElementById('micBtn');
+  const micHint = document.getElementById('micHint');
+  const saveBtn = document.getElementById('saveBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const listEl = document.getElementById('list');
+  const emptyMsg = document.getElementById('emptyMsg');
+  const lenSlider = document.getElementById('lenSlider');
+  const lenVal = document.getElementById('lenVal');
+  const copyAll = document.getElementById('copyAll');
+  const unsupportedBanner = document.getElementById('unsupportedBanner');
+  const syncDot = document.getElementById('syncDot');
+  const syncText = document.getElementById('syncText');
+  const copyLinkBtn = document.getElementById('copyLinkBtn');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const joinToggle = document.getElementById('joinToggle');
+  const joinBox = document.getElementById('joinBox');
+  const joinInput = document.getElementById('joinInput');
+  const joinBtn = document.getElementById('joinBtn');
+
+  let syncId = null;
+  let items = [];
+
+  // ---------- local cache (works offline / as instant fallback) ----------
+  function loadCache(){
+    try { return JSON.parse(localStorage.getItem(LOCAL_CACHE_KEY) || "[]"); }
+    catch(e){ return []; }
+  }
+  function saveCache(list){
+    localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(list));
+  }
+
+  // ---------- remote sync (kvdb.io — free, no login, one shared bucket per sync code) ----------
+  function setStatus(state, text){
+    syncDot.className = 'dot' + (state ? ' ' + state : '');
+    syncText.textContent = text;
+  }
+
+  function urlWithSync(id){
+    const u = new URL(location.href);
+    u.searchParams.set('sync', id);
+    return u.toString();
+  }
+
+  async function createBucket(){
+    const res = await fetch(KVDB_BASE + '/', { method: 'POST' });
+    if (!res.ok) throw new Error('create failed');
+    return (await res.text()).trim();
+  }
+
+  async function pullRemote(id){
+    const res = await fetch(KVDB_BASE + '/' + id + '/items', { cache: 'no-store' });
+    if (res.status === 404) return []; // bucket exists but nothing saved yet
+    if (!res.ok) throw new Error('pull failed: ' + res.status);
+    const text = await res.text();
+    if (!text) return [];
+    try { return JSON.parse(text); } catch(e){ return []; }
+  }
+
+  async function pushRemote(id, list){
+    const res = await fetch(KVDB_BASE + '/' + id + '/items', {
+      method: 'PUT',
+      body: JSON.stringify(list)
+    });
+    if (!res.ok) throw new Error('push failed: ' + res.status);
+  }
+
+  async function initSync(){
+    const params = new URLSearchParams(location.search);
+    const fromUrl = params.get('sync');
+    const stored = localStorage.getItem(SYNC_ID_KEY);
+    syncId = fromUrl || stored || null;
+
+    // always show something immediately from local cache while we talk to the server
+    items = loadCache();
+    render();
+
+    try{
+      if (!syncId){
+        setStatus('', 'יוצר רשימה מסונכרנת חדשה…');
+        syncId = await createBucket();
+        localStorage.setItem(SYNC_ID_KEY, syncId);
+        history.replaceState(null, '', urlWithSync(syncId));
+        await pushRemote(syncId, items); // seed remote with whatever was local
+        setStatus('ok', 'מסונכרן ✓');
+      } else {
+        localStorage.setItem(SYNC_ID_KEY, syncId);
+        if (fromUrl) history.replaceState(null, '', urlWithSync(syncId));
+        setStatus('', 'מסנכרן…');
+        const remote = await pullRemote(syncId);
+        items = remote;
+        saveCache(items);
+        setStatus('ok', 'מסונכרן ✓');
+        render();
+      }
+    } catch(e){
+      setStatus('warn', 'אין חיבור לסנכרון כרגע — עובד במצב מקומי בלבד');
+    }
+  }
+
+  async function persist(){
+    saveCache(items);
+    render();
+    if (!syncId) return;
+    try{
+      await pushRemote(syncId, items);
+      setStatus('ok', 'מסונכרן ✓');
+    } catch(e){
+      setStatus('warn', 'לא הצליח לסנכרן כרגע — נשמר מקומית, ננסה שוב ברענון');
+    }
+  }
+
+  refreshBtn.addEventListener('click', async ()=>{
+    if (!syncId){ initSync(); return; }
+    setStatus('', 'מרענן…');
+    try{
+      items = await pullRemote(syncId);
+      saveCache(items);
+      setStatus('ok', 'מסונכרן ✓');
+      render();
+    } catch(e){
+      setStatus('warn', 'הרענון נכשל — בדקי חיבור לאינטרנט');
+    }
+  });
+
+  document.addEventListener('visibilitychange', ()=>{
+    if (document.visibilityState === 'visible' && syncId) refreshBtn.click();
+  });
+
+  copyLinkBtn.addEventListener('click', ()=>{
+    const link = syncId ? urlWithSync(syncId) : location.href;
+    navigator.clipboard.writeText(link).then(()=>{
+      copyLinkBtn.textContent = 'הקישור הועתק ✓';
+      setTimeout(()=>copyLinkBtn.textContent='העתקת קישור לשיתוף בין המכשירים', 1500);
+    });
+  });
+
+  joinToggle.addEventListener('click', ()=>{
+    joinBox.style.display = joinBox.style.display === 'block' ? 'none' : 'block';
+  });
+
+  joinBtn.addEventListener('click', async ()=>{
+    let val = joinInput.value.trim();
+    if (!val) return;
+    // accept either a bare code or a full link containing ?sync=CODE
+    try{
+      if (val.includes('sync=')){
+        const u = new URL(val, location.href);
+        val = u.searchParams.get('sync') || val;
+      }
+    } catch(e){ /* not a URL, treat as raw code */ }
+    syncId = val;
+    localStorage.setItem(SYNC_ID_KEY, syncId);
+    history.replaceState(null, '', urlWithSync(syncId));
+    joinInput.value = '';
+    joinBox.style.display = 'none';
+    setStatus('', 'מתחבר…');
+    try{
+      items = await pullRemote(syncId);
+      saveCache(items);
+      setStatus('ok', 'מחובר לרשימה המשותפת ✓');
+      render();
+    } catch(e){
+      setStatus('warn', 'לא הצליח להתחבר — בדקי את הקוד');
+    }
+  });
+
+  // ---------- summarizer (free, rule-based) ----------
+  const FILLERS = ["אה","אהה","אממ","אמ","אה כאילו","כאילו","יעני","בעצם","פשוט ככה","סתם","נו","טוב","אז","וגם וגם","ה ה ה"];
+  function cleanText(raw){
+    let t = " " + raw.trim() + " ";
+    FILLERS.forEach(f=>{
+      const re = new RegExp("\\s"+f.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+"\\s","gi");
+      t = t.replace(re, " ");
+    });
+    t = t.replace(/\s{2,}/g," ").trim();
+    return t;
+  }
+  function summarize(raw, maxWords){
+    const cleaned = cleanText(raw);
+    const words = cleaned.split(/\s+/).filter(Boolean);
+    if (words.length <= maxWords) return cleaned;
+    return words.slice(0, maxWords).join(" ") + "…";
+  }
+  function refreshSummary(){
+    const n = parseInt(lenSlider.value,10);
+    summaryEl.value = summarize(transcriptEl.value, n);
+  }
+  lenSlider.addEventListener('input', ()=>{
+    lenVal.textContent = "עד " + lenSlider.value + " מילים";
+    refreshSummary();
+  });
+  transcriptEl.addEventListener('input', refreshSummary);
+
+  // ---------- speech recognition ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognizing = false, recognition = null;
+
+  if (!SR){
+    unsupportedBanner.style.display = 'block';
+    micBtn.style.display = 'none';
+    micHint.textContent = 'הקלידי או השתמשי בהכתבה של המקלדת';
+  } else {
+    recognition = new SR();
+    recognition.lang = 'he-IL';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    let finalText = "";
+
+    recognition.onresult = (e)=>{
+      let interim = "";
+      for (let i=e.resultIndex; i<e.results.length; i++){
+        const r = e.results[i];
+        if (r.isFinal) finalText += r[0].transcript + " ";
+        else interim += r[0].transcript;
+      }
+      transcriptEl.value = (finalText + interim).trim();
+      refreshSummary();
+    };
+    recognition.onerror = (e)=>{
+      micHint.textContent = 'שגיאה בזיהוי דיבור (' + e.error + ') — אפשר להקליד ידנית';
+      stopRecording();
+    };
+    recognition.onend = ()=>{
+      if (recognizing){
+        try{ recognition.start(); } catch(e){ stopRecording(); }
+      }
+    };
+
+    function startRecording(){
+      finalText = transcriptEl.value ? transcriptEl.value + " " : "";
+      recognizing = true;
+      micBtn.classList.add('recording');
+      micBtn.textContent = '⏹';
+      micHint.textContent = 'מקליטה… לחצי לעצירה';
+      try{ recognition.start(); } catch(e){}
+    }
+    function stopRecording(){
+      recognizing = false;
+      micBtn.classList.remove('recording');
+      micBtn.textContent = '🎤';
+      micHint.textContent = 'לחצי כדי להתחיל להקליט';
+      try{ recognition.stop(); } catch(e){}
+      refreshSummary();
+    }
+    micBtn.addEventListener('click', ()=>{
+      if (recognizing) stopRecording(); else startRecording();
+    });
+  }
+
+  // ---------- save / list ----------
+  function timeAgo(ts){
+    const d = new Date(ts);
+    return d.toLocaleString('he-IL', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+  }
+
+  function render(){
+    listEl.innerHTML = "";
+    emptyMsg.style.display = items.length ? 'none' : 'block';
+    items.slice().reverse().forEach(item=>{
+      const div = document.createElement('div');
+      div.className = 'item';
+      const top = document.createElement('div');
+      top.className = 'top';
+      const summarySpan = document.createElement('div');
+      summarySpan.className = 'summary';
+      summarySpan.textContent = item.summary;
+      const timeSpan = document.createElement('div');
+      timeSpan.className = 'time';
+      timeSpan.textContent = timeAgo(item.ts);
+      top.appendChild(summarySpan);
+      top.appendChild(timeSpan);
+      div.appendChild(top);
+
+      const full = document.createElement('div');
+      full.className = 'full';
+      full.textContent = item.transcript;
+      div.appendChild(full);
+
+      const row2 = document.createElement('div');
+      row2.className = 'row2';
+      const toggle = document.createElement('span');
+      toggle.textContent = 'הצגת הטקסט המלא';
+      toggle.addEventListener('click', ()=>{
+        full.classList.toggle('open');
+        toggle.textContent = full.classList.contains('open') ? 'הסתרת הטקסט המלא' : 'הצגת הטקסט המלא';
+      });
+      const copy = document.createElement('span');
+      copy.textContent = 'העתקה';
+      copy.addEventListener('click', ()=>{
+        navigator.clipboard.writeText(item.summary).then(()=>{
+          copy.textContent = 'הועתק ✓';
+          setTimeout(()=>copy.textContent='העתקה', 1200);
+        });
+      });
+      const del = document.createElement('span');
+      del.textContent = 'מחיקה';
+      del.addEventListener('click', ()=>{
+        items = items.filter(i=>i.id !== item.id);
+        persist();
+      });
+      row2.appendChild(toggle);
+      row2.appendChild(copy);
+      row2.appendChild(del);
+      div.appendChild(row2);
+
+      listEl.appendChild(div);
+    });
+  }
+
+  saveBtn.addEventListener('click', ()=>{
+    const transcript = transcriptEl.value.trim();
+    const summary = summaryEl.value.trim();
+    if (!transcript && !summary) return;
+    items.push({
+      id: Date.now() + "-" + Math.random().toString(36).slice(2,7),
+      ts: Date.now(),
+      transcript: transcript || summary,
+      summary: summary || transcript
+    });
+    persist();
+    transcriptEl.value = "";
+    summaryEl.value = "";
+  });
+
+  clearBtn.addEventListener('click', ()=>{
+    transcriptEl.value = "";
+    summaryEl.value = "";
+  });
+
+  copyAll.addEventListener('click', ()=>{
+    const text = items.map(i => "• " + i.summary).join("\n");
+    navigator.clipboard.writeText(text).then(()=>{
+      copyAll.textContent = 'הועתק ✓';
+      setTimeout(()=>copyAll.textContent='העתקת הכל', 1200);
+    });
+  });
+
+  initSync();
+})();
+</script>
+</body>
+</html>
