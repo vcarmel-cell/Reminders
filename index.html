@@ -199,8 +199,14 @@
   }
 
   async function createBucket(){
-    const res = await fetch(KVDB_BASE + '/', { method: 'POST' });
-    if (!res.ok) throw new Error('create failed');
+    // kvdb.io requires an email field to create a bucket (format-checked only, not verified).
+    // A fixed placeholder is used so no personal address is embedded in this public page.
+    const res = await fetch(KVDB_BASE + '/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'email=' + encodeURIComponent('voice-reminders-app@example.com')
+    });
+    if (!res.ok) throw new Error('create failed: ' + res.status);
     return (await res.text()).trim();
   }
 
