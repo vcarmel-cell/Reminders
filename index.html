@@ -9,6 +9,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#F9F9F7">
 <title>תזכורות קוליות</title>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
 <style>
   :root{
     --bg:#FCFCFB; --wash:#F9F9F7; --ink:#2E2C27; --ink-soft:#6B6A63;
@@ -151,7 +154,25 @@
 (function(){
   const LOCAL_CACHE_KEY = "voiceReminders.cache.v1";
   const SYNC_ID_KEY = "voiceReminders.syncId.v1";
-  const KVDB_BASE = "https://kvdb.io";
+
+  // Firebase project "voice-reminders" (free Spark plan). This config is not secret —
+  // access is controlled by Firestore security rules (anonymous auth required), not by hiding this.
+  const firebaseConfig = {
+    apiKey: "AIzaSyCFQSpmiSvDepYn08jNkl9Q-zCVdI0BYN4",
+    authDomain: "voice-reminders-d641e.firebaseapp.com",
+    projectId: "voice-reminders-d641e",
+    storageBucket: "voice-reminders-d641e.firebasestorage.app",
+    messagingSenderId: "900498730463",
+    appId: "1:900498730463:web:6899f5d9e9783678b0a86a"
+  };
+  // If the Firebase SDK fails to load (network hiccup, blocker, offline), sync is disabled
+  // but the rest of the app (recording, summarizing, local save/list) still works normally.
+  let db = null, auth = null;
+  try{
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+    auth = firebase.auth();
+  } catch(e){ /* db/auth stay null — handled below */ }
 
   const transcriptEl = document.getElementById('transcript');
   const summaryEl = document.getElementById('summary');
@@ -186,7 +207,7 @@
     localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(list));
   }
 
-  // ---------- remote sync (kvdb.io — free, no login, one shared bucket per sync code) ----------
+  // ---------- remote sync (Firebase Firestore — free Spark plan, anonymous auth required by rules) ----------
   function setStatus(state, text){
     syncDot.className = 'dot' + (state ? ' ' + state : '');
     syncText.textContent = text;
@@ -198,33 +219,36 @@
     return u.toString();
   }
 
-  async function createBucket(){
-    // kvdb.io requires an email field to create a bucket (format-checked only, not verified).
-    // A fixed placeholder is used so no personal address is embedded in this public page.
-    const res = await fetch(KVDB_BASE + '/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'email=' + encodeURIComponent('voice-reminders-app@example.com')
-    });
-    if (!res.ok) throw new Error('create failed: ' + res.status);
-    return (await res.text()).trim();
+  function randomListId(){
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '');
+    return 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  }
+
+  let authReady = null;
+  function ensureAuth(){
+    if (!db || !auth) return Promise.reject(new Error('sync unavailable'));
+    if (!authReady){
+      authReady = new Promise((resolve, reject)=>{
+        const unsub = auth.onAuthStateChanged(user=>{
+          if (user){ unsub(); resolve(user); }
+        }, reject);
+        auth.signInAnonymously().catch(reject);
+      });
+    }
+    return authReady;
   }
 
   async function pullRemote(id){
-    const res = await fetch(KVDB_BASE + '/' + id + '/items', { cache: 'no-store' });
-    if (res.status === 404) return []; // bucket exists but nothing saved yet
-    if (!res.ok) throw new Error('pull failed: ' + res.status);
-    const text = await res.text();
-    if (!text) return [];
-    try { return JSON.parse(text); } catch(e){ return []; }
+    await ensureAuth();
+    const snap = await db.collection('lists').doc(id).get();
+    if (!snap.exists) return [];
+    const data = snap.data();
+    return Array.isArray(data.items) ? data.items : [];
   }
 
   async function pushRemote(id, list){
-    const res = await fetch(KVDB_BASE + '/' + id + '/items', {
-      method: 'PUT',
-      body: JSON.stringify(list)
-    });
-    if (!res.ok) throw new Error('push failed: ' + res.status);
+    await ensureAuth();
+    await db.collection('lists').doc(id).set({ items: list, updatedAt: Date.now() });
   }
 
   async function initSync(){
@@ -238,9 +262,10 @@
     render();
 
     try{
+      await ensureAuth();
       if (!syncId){
         setStatus('', 'יוצר רשימה מסונכרנת חדשה…');
-        syncId = await createBucket();
+        syncId = randomListId();
         localStorage.setItem(SYNC_ID_KEY, syncId);
         history.replaceState(null, '', urlWithSync(syncId));
         await pushRemote(syncId, items); // seed remote with whatever was local
