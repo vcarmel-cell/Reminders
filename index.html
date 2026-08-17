@@ -303,6 +303,34 @@
     }
   }
 
+  async function handleVoiceParam(){
+    const url = new URL(location.href);
+    const voice = url.searchParams.get('voice');
+    if (voice && voice.trim()){
+      const text = voice.trim();
+      const maxWords = parseInt(lenSlider.value, 10) || 18;
+      const newItem = {
+        id: Date.now() + "-" + Math.random().toString(36).slice(2,7),
+        ts: Date.now(),
+        transcript: text,
+        summary: summarize(text, maxWords)
+      };
+      if (syncId){
+        try{
+          const remote = await pullRemote(syncId); // fresh authoritative read, avoids racing the live listener
+          items = [newItem, ...remote];
+        } catch(e){
+          items = [newItem, ...items]; // offline fallback — still save locally
+        }
+      } else {
+        items = [newItem, ...items];
+      }
+      await persist();
+    }
+    url.searchParams.delete('voice');
+    history.replaceState(null, '', url.toString());
+  }
+
   async function persist(){
     saveCache(items);
     render();
@@ -551,7 +579,7 @@
     });
   });
 
-  initSync();
+  initSync().then(handleVoiceParam);
 })();
 </script>
 </body>
